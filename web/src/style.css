@@ -170,7 +170,7 @@ svg text.ink { fill: var(--ink); } svg text.ely { fill: var(--ely-ink); } svg te
 /* ---------- interactive bits ---------- */
 .tip { position: absolute; z-index: 20; pointer-events: none; opacity: 0; background: var(--paper); border: 1.25px solid var(--ink); padding: 12px 14px; font-family: var(--mono); font-size: 14px; letter-spacing: .04em; color: var(--ink); line-height: 1.5; max-width: 320px; box-shadow: 4px 4px 0 var(--paper-3); }
 .tip b { font-weight: 500; color: var(--ely-ink); } .tip .dim { color: var(--ink-50); }
-.tip { line-height: 1.6; }
+.tip { line-height: 1.6; overflow-wrap: anywhere; }   /* full addresses and hashes have no break points */
 .chipbtn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border: 1px solid var(--rule-strong); background: transparent; font-family: var(--mono); font-size: 13px; transition: background .2s, color .2s, border-color .2s; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-70); cursor: pointer; }
 .chipbtn:hover { border-color: var(--ink); color: var(--ink); }
 .chipbtn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
