@@ -31,11 +31,31 @@ The first start backfills a day or two of history from HyperEVM, which takes abo
 
 ## Deploying
 
-The collector needs a host that stays on, so the two halves deploy separately.
+The collector needs a host that stays on, so the two halves deploy separately, with a shared secret so that only the Vercel proxy can reach the collector.
 
-The collector runs as one container from the `Dockerfile`, API only, behind any reverse proxy that compresses responses. `docker compose up -d --build` with a `.env` next to it is the whole deployment. Only `/api/*` needs to be reachable from the outside. Caddy with `encode zstd gzip` in front of it cuts the snapshot from about 200 KB to 35 KB.
+The collector runs as one container from the `Dockerfile`, API only, as the unprivileged `node` user on a read-only filesystem with every capability dropped. `docker compose up -d --build` with a `.env` next to it (`chmod 600`) is the whole deployment; `.env` holds the Quicknode endpoints and `STYX_PROXY_SECRET` (`openssl rand -hex 32`). Put Caddy, or any proxy that compresses and terminates TLS, in front of it. `encode zstd gzip` cuts the snapshot from about 200 KB to 35 KB. Route only `/api/*`, and only when the request carries the secret:
 
-The UI deploys to Vercel from this repository: `vercel.json` builds it from `web/dist`, and `middleware.ts` proxies every `/api` request to the collector. Set `STYX_API_ORIGIN` in the Vercel project to the collector's URL. Browsers only ever talk to Vercel, so the collector's address stays out of the page and out of this repository.
+```
+api.example.com {
+        encode zstd gzip
+        handle /api/* {
+                @proxy header X-Styx-Proxy <STYX_PROXY_SECRET>
+                handle @proxy {
+                        reverse_proxy 127.0.0.1:8790
+                }
+                handle {
+                        respond 403
+                }
+        }
+        handle {
+                respond 404
+        }
+}
+```
+
+The nested `handle` blocks matter: Caddy evaluates a bare `respond 403` before `reverse_proxy` whatever order they are written in. Keep the Caddyfile readable by root and the Caddy user only, validate it, then reload. The collector checks the same secret again in constant time and refuses `/api` without it; loopback inside the container is exempt so the Docker health check works.
+
+The UI deploys to Vercel from this repository: `vercel.json` builds it from `web/dist`, and `middleware.ts` proxies every `/api` request to the collector. Set two variables in the Vercel project: `STYX_API_ORIGIN`, the collector's HTTPS origin (`https://api.example.com`), and `STYX_PROXY_SECRET`, marked sensitive, the same value as in the collector's `.env` and the proxy config. The middleware drops any `x-styx-proxy` header a visitor sent, sets the secret, and rewrites. Browsers only ever talk to Vercel, so the collector's address stays out of the page and out of this repository.
 
 ## How it is built
 

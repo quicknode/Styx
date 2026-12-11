@@ -4,9 +4,13 @@ FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm i --no-save tsx@^4
+RUN npm ci --omit=dev && npm i -g tsx@^4 && npm cache clean --force
 COPY server ./server
 COPY tsconfig.json ./tsconfig.json
+# nothing is written to disk, so the process runs as the unprivileged node user
+USER node
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s CMD wget -qO- http://127.0.0.1:8787/api/networks >/dev/null || exit 1
-CMD ["npx", "tsx", "server/index.ts"]
+# tsx is installed globally at build time and invoked directly: npx would try to write under /home/node on the read-only filesystem
+ENV TSX_DISABLE_CACHE=1
+CMD ["tsx", "server/index.ts"]
