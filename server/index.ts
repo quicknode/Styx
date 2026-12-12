@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import http from 'node:http'
+import { timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,9 +33,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const dist = path.resolve(__dirname, '../web/dist')
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' }
 
+/** With STYX_PROXY_SECRET set, /api answers only requests that carry it in x-styx-proxy (the Vercel middleware adds it)
+ *  or that come from loopback inside the container (the Docker health check). Compared in constant time. */
+const proxySecret = process.env.STYX_PROXY_SECRET ?? ''
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+function proxyOk(req: http.IncomingMessage) {
+  const given = req.headers['x-styx-proxy']
+  if (!proxySecret || typeof given !== 'string') return false
+  const a = Buffer.from(given), b = Buffer.from(proxySecret)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x')
   try {
+    if (url.pathname.startsWith('/api/') && proxySecret && !proxyOk(req) && !LOOPBACK.has(req.socket.remoteAddress ?? '')) return json(res, { error: 'forbidden' }, 403)
     if (url.pathname === '/api/networks') return json(res, { networks: [...collectors.keys()], ready: Object.fromEntries([...collectors].map(([n, c]) => [n, c.ready])) })
     const m = url.pathname.match(/^\/api\/(mainnet|testnet)\/(snapshot|health|events|sample-tx|tx\/(0x[0-9a-fA-F]{64}))$/)
     if (m) {
